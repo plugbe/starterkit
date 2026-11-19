@@ -31,3 +31,8 @@
     bottom: 45px;
     color: black;
 }
+
+.k-seo-license,
+.k-column:has(> .k-seo-license-section) {
+    display: none !important;
+}

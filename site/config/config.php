@@ -34,8 +34,6 @@ $translatorButton = function (App $kirby) use ($translatorAccounts) {
  * This setting must be set to false in production.
  * All config options: https://getkirby.com/docs/reference/system/options
  */
-require_once 'forms.php';
-
 
 return [
     'languages' => true,
@@ -98,6 +96,16 @@ return [
         'pages' => [
             'active' => false
         ]
+    ],
+    'plug.forms' => [
+        // sender and recipient: change both before go-live
+        'from'      => 'helpdesk@plug.be',
+        'to'        => 'form@plug.be',
+        'recaptcha' => [
+            'siteKey' => null,
+            'secret'  => null,
+        ],
+        'forms'     => require __DIR__ . '/forms.php',
     ],
     'johannschopplich.content-translator' => [
         'DeepL' => [

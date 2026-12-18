@@ -1,50 +1,47 @@
 <?php
 
-$contactForm = function() {
-    $form = new \Uniform\Form([
+/**
+ * Form definitions for plug-forms (site/plugins/plug-forms, see its README and AGENT.md).
+ * Every form is posted to the fixed route `/forms/<name>`.
+ */
+return [
+    'contact' => [
+        'fields' => [
+            'voornaam' => [
+                'label'     => 'voornaam',
+                'rules'     => ['required'],
+                'maxLength' => 100,
+                'message'   => 'error-voornaam',
+            ],
+            'naam' => [
+                'label'     => 'naam',
+                'rules'     => ['required'],
+                'maxLength' => 100,
+                'message'   => 'error-naam',
+            ],
+            'email' => [
+                'label'   => 'e-mailadres',
+                'rules'   => ['required', 'email'],
+                'message' => 'error-email',
+            ],
+            'message' => [
+                'label'     => 'boodschap',
+                'rules'     => ['required'],
+                'maxLength' => 5000,
+                'messages'  => ['required' => 'error-message'],
+            ],
+            // GDPR: explicit consent is required
+            'policy' => [
+                'label'   => 'privacy-policy',
+                'rules'   => ['required'],
+                'message' => 'error-policy',
+            ],
+        ],
         'email' => [
-            'rules' => ['required', 'email'],
-            'message' => t('error-email'),
+            // 'to' => '', // client inbox; defaults to plug.forms.to
+            'subject' => 'Boodschap van het contactformulier',
         ],
-        'message' => [
-            'rules' => ['required'],
-            'message' => t('error-message'),
-        ],
-        'policy' => [
-            'rules' => ['required'],
-            'message' => t('error-policy'),
-        ],
-    ]);
-
-    // Perform validation and execute guards.
-    $form->withoutFlashing()
-        ->withoutRedirect()
-        ->guard();
-
-    if (!$form->success()) {
-        // Return validation errors.
-        return Response::json($form->errors(), 400);
-    }
-
-    // If validation and guards passed, execute the action.
-    $form->emailAction([
-        'to' => 'remy.sirichantho@reclamebureauplug.be',
-        'from' => get('email'),
-        'subject' => 'Boodschap van het contactformulier'
-    ])
-    ->logAction([
-        'file' => kirby()->roots()->site().'/logs/contact-form.log',
-    ])
-    ->logAction([
-        'file' => kirby()->roots()->site().'/logs/contact-form.html',
-        'template'    => 'maillog'
-    ]);
-
-    if (!$form->success()) {
-        // This should not happen and is our fault.
-        return Response::json($form->errors(), 500);
-    }
-
-    // Return code 200 on success.
-    return Response::json([], 200);
-};
+        'message' => 'form-success',
+        // 'redirect' => 'contact/bedankt', // page ID of a thank-you page
+    ],
+];

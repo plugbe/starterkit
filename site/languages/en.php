@@ -15,5 +15,10 @@ return [
         'error-message' => 'Please enter a message',
         'error-policy' => 'Please agree to the privacy policy',
         'form-success' => 'Thank you, the form was sent successfully.',
+        'voornaam' => 'First name',
+        'naam' => 'Last name',
+        'privacy-policy' => 'Privacy policy',
+        'error-voornaam' => 'Please enter your first name',
+        'error-naam' => 'Please enter your last name',
     ]
 ];

@@ -1,0 +1,50 @@
+.contact {
+    padding-block: rem(120px) rem(160px);
+    padding-inline: rem(40px);
+
+    @include tablet { padding-block: rem(80px) rem(100px); padding-inline: rem(25px); }
+    @include phone { padding-block: rem(60px) rem(80px); padding-inline: rem(16px); }
+
+    &-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: rem(80px);
+        max-width: rem(1300px);
+        margin-inline: auto;
+
+        @include tablet {
+            grid-template-columns: minmax(0, 1fr);
+            gap: rem(40px);
+        }
+    }
+
+    &-intro {
+        display: flex;
+        flex-direction: column;
+        gap: rem(20px);
+    }
+
+    &-title {
+        margin: 0;
+    }
+
+    &-body {
+        p {
+            margin: 0;
+        }
+    }
+
+    &-form {
+        .form-grid {
+            @include phone { grid-template-columns: minmax(0, 1fr); gap: rem(10px); }
+
+            .form-group.w-full {
+                @include phone { grid-column: span 1; }
+            }
+        }
+
+        textarea {
+            resize: vertical;
+        }
+    }
+}

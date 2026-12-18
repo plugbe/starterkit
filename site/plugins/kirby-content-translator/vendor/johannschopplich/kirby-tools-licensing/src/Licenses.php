@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace JohannSchopplich\Licensing;
+namespace KirbyTools\Licensing;
 
-use JohannSchopplich\Licensing\Http\HttpClientInterface;
+use KirbyTools\Licensing\Http\HttpClientInterface;
 
 /**
  * Facade for managing licenses for Kirby Tools plugins.
@@ -53,7 +53,7 @@ final class Licenses
     }
 
     /**
-     * @return string One of: `active`, `inactive`, `invalid`, `incompatible`, `upgradeable`
+     * @return 'active'|'inactive'|'invalid'|'incompatible'|'upgradeable'
      */
     public function getStatus(): string
     {
@@ -72,13 +72,13 @@ final class Licenses
             return LicenseStatus::Invalid;
         }
 
-        $compatibility = $this->repository->getLicenseCompatibility($this->packageName);
+        $compatibilityConstraint = $this->repository->getCompatibilityConstraint($this->packageName);
 
-        if ($this->validator->isCompatible($compatibility)) {
+        if ($this->validator->isCompatible($compatibilityConstraint)) {
             return LicenseStatus::Active;
         }
 
-        if ($this->validator->isUpgradeable($compatibility)) {
+        if ($this->validator->isUpgradeable($compatibilityConstraint)) {
             return LicenseStatus::Upgradeable;
         }
 
@@ -95,9 +95,13 @@ final class Licenses
 
         return [
             'key' => $licenseKey,
-            'generation' => $this->validator->getLicenseGeneration($licenseKey),
-            'compatibility' => $this->repository->getLicenseCompatibility($this->packageName)
+            'compatibilityConstraint' => $this->repository->getCompatibilityConstraint($this->packageName)
         ];
+    }
+
+    public function getReadError(): string|null
+    {
+        return $this->repository->getReadError();
     }
 
     public function isActivated(): bool
@@ -105,8 +109,8 @@ final class Licenses
         return $this->activator->isActivated();
     }
 
-    public function activateFromRequest(): array
+    public function activateFromRequest(): void
     {
-        return $this->activator->activateFromRequest();
+        $this->activator->activateFromRequest();
     }
 }

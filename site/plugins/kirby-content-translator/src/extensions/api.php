@@ -1,88 +1,50 @@
 <?php
 
-use JohannSchopplich\ContentTranslator\Translation\Strategies\CopilotAIStrategy;
+use JohannSchopplich\ContentTranslator\BatchTranslation;
+use JohannSchopplich\ContentTranslator\Cascade;
+use JohannSchopplich\ContentTranslator\KirbyText;
+use JohannSchopplich\ContentTranslator\Licensing;
+use JohannSchopplich\ContentTranslator\PanelContext;
+use JohannSchopplich\ContentTranslator\Translation\TranslationRejection;
 use JohannSchopplich\ContentTranslator\TranslationCoverage;
 use JohannSchopplich\ContentTranslator\Translator;
-use JohannSchopplich\Copilot\AI\Client as CopilotClient;
-use JohannSchopplich\KirbyTools\FieldResolver;
-use JohannSchopplich\KirbyTools\ModelResolver;
-use JohannSchopplich\Licensing\LicensePanel;
-use JohannSchopplich\Licensing\Licenses;
+use JohannSchopplich\ContentTranslator\TranslatorConfig;
 use Kirby\Cms\App;
+use Kirby\Cms\Find;
+use Kirby\Cms\Pages;
 use Kirby\Exception\BadMethodCallException;
 
 return [
     'routes' => fn (App $kirby) => [
-        ...LicensePanel::api('johannschopplich/kirby-content-translator'),
         [
             'pattern' => '__content-translator__/context',
             'method' => 'GET',
             'action' => function () use ($kirby) {
-                $licenses = Licenses::read('johannschopplich/kirby-content-translator');
-                $config = $kirby->option('johannschopplich.content-translator', []);
-
-                // Don't leak the API key to the Panel frontend
-                if (isset($config['DeepL']['apiKey'])) {
-                    $config['DeepL'] = [
-                        'apiKey' => !empty($config['DeepL']['apiKey'])
-                    ];
-                }
-
-                $config['translateFn'] = isset($config['translateFn']) && is_callable($config['translateFn']);
-
-                if (class_exists(CopilotClient::class)) {
-                    $config['ai'] ??= [];
-                    $config['ai']['systemPrompt'] = CopilotAIStrategy::resolveDefaultSystemPrompt();
-                }
-
-                // Keep backwards compatibility with Kirby 4
-                // TODO: Deprecated, remove in Kirby 6
-                $config['viewButton'] ??= true;
-
                 return [
-                    'config' => $config,
+                    'config' => PanelContext::config(),
+                    'kirbyTagTypes' => KirbyText::tagTypes(),
                     'homePageId' => $kirby->site()->homePageId(),
                     'errorPageId' => $kirby->site()->errorPageId(),
-                    'licenseStatus' => $licenses->getStatus()
+                    'licenseStatus' => Licensing::status(),
+                    'licenseDialog' => Licensing::dialog()
                 ];
             }
         ],
         [
-            'pattern' => '__content-translator__/model-fields',
+            'pattern' => '__content-translator__/model',
             'method' => 'GET',
             'action' => function () use ($kirby) {
-                $id = $kirby->request()->query()->get('id');
-                $model = ModelResolver::resolveFromId($id);
-
-                return FieldResolver::resolveModelFields($model);
-            }
-        ],
-        [
-            'pattern' => '__content-translator__/translate',
-            'method' => 'POST',
-            'action' => function () use ($kirby) {
-                $request = $kirby->request();
-                $text = $request->get('text');
-                $sourceLanguage = $request->get('sourceLanguage');
-                $targetLanguage = $request->get('targetLanguage');
-
-                if (!$text) {
-                    throw new BadMethodCallException('Missing "text" parameter');
-                }
-
-                if (!$targetLanguage) {
-                    throw new BadMethodCallException('Missing "targetLanguage" parameter');
-                }
-
-                $text = Translator::translateText($text, $targetLanguage, $sourceLanguage);
+                $path = (string)$kirby->request()->query()->get('path');
+                $model = Find::parent($path);
 
                 return [
-                    'text' => $text
+                    'fields' => TranslatorConfig::modelFields($model),
+                    'options' => TranslatorConfig::forModel($model)->toArray()
                 ];
             }
         ],
         [
-            'pattern' => '__content-translator__/translate-batch',
+            'pattern' => '__content-translator__/translate-units',
             'method' => 'POST',
             'action' => function () use ($kirby) {
                 $request = $kirby->request();
@@ -98,11 +60,119 @@ return [
                     throw new BadMethodCallException('Missing "targetLanguage" parameter');
                 }
 
-                $translatedTexts = Translator::translateTexts($texts, $targetLanguage, $sourceLanguage);
+                $result = Translator::translateBatch($texts, $targetLanguage, $sourceLanguage);
 
                 return [
-                    'texts' => $translatedTexts
+                    'texts' => $result->texts,
+                    'rejections' => array_map(
+                        static function (TranslationRejection $rejection): array {
+                            $payload = [
+                                'index' => $rejection->index,
+                                'reason' => $rejection->reason->value
+                            ];
+
+                            // The Panel formats the detail from these, so the wire
+                            // carries indexes rather than prose.
+                            if ($rejection->expectedIndexes !== null) {
+                                $payload['expectedIndexes'] = $rejection->expectedIndexes;
+                                $payload['actualIndexes'] = $rejection->actualIndexes;
+                            }
+
+                            return $payload;
+                        },
+                        $result->rejections
+                    )
                 ];
+            }
+        ],
+        [
+            'pattern' => '__content-translator__/batch-status',
+            'method' => 'GET',
+            'action' => function () use ($kirby) {
+                $path = (string)$kirby->request()->query()->get('path');
+
+                return BatchTranslation::status(Find::parent($path));
+            }
+        ],
+        [
+            'pattern' => '__content-translator__/cascade',
+            'method' => 'GET',
+            'action' => function () use ($kirby) {
+                $path = (string)$kirby->request()->query()->get('path');
+
+                return array_map(
+                    BatchTranslation::candidate(...),
+                    array_values(Cascade::models(Find::parent($path)))
+                );
+            }
+        ],
+        [
+            'pattern' => '__content-translator__/coverage-missing-fields',
+            'method' => 'GET',
+            'action' => function () use ($kirby) {
+                $page = Find::page((string)$kirby->request()->query()->get('id'));
+                $coverage = new TranslationCoverage(new Pages([$page]));
+
+                return [
+                    ...BatchTranslation::candidate($page),
+                    'missingFields' => $coverage->modelMissingFields($page),
+                    'cascade' => array_map(
+                        static fn (array $entry): array => [
+                            ...BatchTranslation::candidate($entry['model']),
+                            'missingFields' => $entry['missingFields']
+                        ],
+                        $coverage->incompleteCascade($page)
+                    )
+                ];
+            }
+        ],
+        [
+            'pattern' => '__content-translator__/batch-write',
+            'method' => 'POST',
+            'action' => function () use ($kirby) {
+                $request = $kirby->request();
+                $path = (string)$request->get('path');
+                $languageCode = $request->get('language');
+                $content = $request->get('content', []);
+
+                if (!is_string($languageCode) || $languageCode === '') {
+                    throw new BadMethodCallException('Missing "language" parameter');
+                }
+
+                if (!is_array($content)) {
+                    throw new BadMethodCallException('Invalid "content" parameter');
+                }
+
+                return BatchTranslation::writeLanguage(
+                    model: Find::parent($path),
+                    languageCode: $languageCode,
+                    content: $content,
+                    title: $request->get('title'),
+                    slug: $request->get('slug'),
+                );
+            }
+        ],
+        [
+            'pattern' => '__content-translator__/variables',
+            'method' => 'GET',
+            'action' => function () use ($kirby) {
+                $this->validateAreaAccess('languages');
+
+                $sourceVariables = $kirby->defaultLanguage()?->translations() ?? [];
+                $languages = [];
+
+                foreach ($kirby->languages() as $language) {
+                    // Kirby refuses to save a variable that shadows one of its own strings.
+                    $coreStrings = $kirby->coreI18nStrings($language->code());
+
+                    $languages[$language->code()] = [
+                        // An object even when empty or list-shaped, which JSON would turn into an array.
+                        'variables' => (object)$language->translations(),
+                        'reservedKeys' => array_map('strval', array_keys(array_intersect_key($sourceVariables, $coreStrings)))
+                    ];
+                }
+
+                return $languages;
             }
         ],
         [
@@ -116,11 +186,12 @@ return [
                 }
 
                 $pagesQuery = is_array($coverageConfig) ? ($coverageConfig['pages'] ?? null) : null;
-                $pages = ($pagesQuery && is_callable($pagesQuery))
-                    ? $pagesQuery()
-                    : $kirby->site()->index();
 
-                $coverage = new TranslationCoverage($pages);
+                $coverage = new TranslationCoverage(
+                    fn () => ($pagesQuery && is_callable($pagesQuery))
+                        ? $pagesQuery()
+                        : $kirby->site()->index()
+                );
                 $parent = $kirby->request()->get('parent');
 
                 if ($parent !== null) {

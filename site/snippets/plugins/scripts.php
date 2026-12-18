@@ -27,4 +27,6 @@ cookieconsent.run({"notice_banner_type":"simple","consent_type":"express","palet
 <script src="<?= url('assets/js/plugins/ScrollTrigger.min.js') ?>" type="text/javascript"></script>
 <script src="<?= url('assets/js/plugins/ScrollToPlugin.min.js') ?>" type="text/javascript"></script>
 
-<script src="<?php echo url('assets/js/min/scripts.min.js?v=' . $site->timestamp()->text()); ?>" type="text/javascript"></script>
+<script src="<?php echo url('assets/js/min/scripts.min.js?v=' . $site->timestamp()->value()); ?>" type="text/javascript"></script>
+<!-- Formulieren (plug-forms) -->
+<?= snippet('plug-forms/script') ?>

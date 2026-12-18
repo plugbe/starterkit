@@ -2,17 +2,16 @@
 
 declare(strict_types = 1);
 
-namespace JohannSchopplich\Licensing;
+namespace KirbyTools\Licensing;
 
-use JohannSchopplich\Licensing\Http\HttpClientInterface;
-use JohannSchopplich\Licensing\Http\KirbyHttpClient;
 use Kirby\Cms\App;
-use Kirby\Exception\LogicException;
 use Kirby\Http\Request;
+use KirbyTools\Licensing\Http\HttpClientInterface;
+use KirbyTools\Licensing\Http\KirbyHttpClient;
+use Throwable;
+use WeakMap;
 
 /**
- * Handles license activation for Kirby Tools plugins.
- *
  * @link      https://kirby.tools
  * @copyright Johann Schopplich
  * @license   AGPL-3.0
@@ -20,6 +19,9 @@ use Kirby\Http\Request;
 final class LicenseActivator
 {
     private const API_URL = 'https://repo.kirby.tools/api';
+
+    /** @var WeakMap<App, array<string, true>>|null */
+    private static WeakMap|null $refreshAttempts = null;
 
     private readonly HttpClientInterface $httpClient;
 
@@ -33,34 +35,31 @@ final class LicenseActivator
     }
 
     /**
-     * Activates a license with the given credentials.
+     * @throws ActivationException When the license is already activated, belongs to another plugin, does not cover the installed version, or when the licensing API rejects the request
      */
     public function activate(string $email, string $licenseKey): void
     {
         if ($this->isActivated()) {
-            throw new LogicException('License key already activated');
+            throw new ActivationException(ActivationOutcome::AlreadyActivated);
         }
 
-        $response = $this->request('auth/activate', [
-            'method' => 'POST',
-            'data' => [
-                'email' => $email,
-                'licenseKey' => $licenseKey
-            ]
+        $response = $this->post('plugin/activate', [
+            'email' => $email,
+            'licenseKey' => $licenseKey
         ]);
 
-        if ($response['packageName'] !== $this->packageName) {
-            throw new LogicException('License key not valid for this plugin');
+        if (($response['packageName'] ?? null) !== $this->packageName) {
+            throw new ActivationException(ActivationOutcome::WrongPlugin);
         }
 
-        $compatibility = $response['licenseCompatibility'];
+        $compatibilityConstraint = $response['licenseCompatibility'];
 
-        if (!$this->validator->isCompatible($compatibility)) {
-            if ($this->validator->isUpgradeable($compatibility)) {
-                throw new LogicException('License key not valid for this plugin version, please upgrade your license');
+        if (!$this->validator->isCompatible($compatibilityConstraint)) {
+            if ($this->validator->isUpgradeable($compatibilityConstraint)) {
+                throw new ActivationException(ActivationOutcome::Upgradeable);
             }
 
-            throw new LogicException('License key not valid for this plugin version');
+            throw new ActivationException(ActivationOutcome::Incompatible);
         }
 
         $this->repository->save(
@@ -71,65 +70,76 @@ final class LicenseActivator
     }
 
     /**
-     * Activates a license from a Kirby request.
+     * @throws ActivationException When `email` or `licenseKey` is missing, or when activation fails
      */
-    public function activateFromRequest(Request|null $request = null): array
+    public function activateFromRequest(Request|null $request = null): void
     {
         $request ??= App::instance()->request();
         $email = $request->get('email');
-        // TODO: Remove `orderId` fallback once all plugins ship with licensing-backend >=0.9
-        $licenseKey = $request->get('licenseKey') ?? $request->get('orderId');
+        $licenseKey = $request->get('licenseKey');
 
         if (!$email || !$licenseKey) {
-            throw new LogicException('Missing license registration parameters "email" or "licenseKey"');
+            throw new ActivationException(ActivationOutcome::MissingParameters);
         }
 
         $this->activate($email, (string)$licenseKey);
-
-        return [
-            'code' => 200,
-            'status' => 'ok',
-            'message' => 'License key successfully activated'
-        ];
     }
 
     /**
-     * Refreshes the license data if the plugin version has changed.
+     * Refetches the license data, at most once per request, when the installed
+     * plugin version differs from the one it was last stored for.
      */
     public function refresh(): void
     {
+        $kirby = App::instance();
+        self::$refreshAttempts ??= new WeakMap();
+        $attempts = self::$refreshAttempts[$kirby] ?? [];
+
         $licenseKey = $this->repository->getLicenseKey($this->packageName);
         $storedVersion = $this->repository->getPluginVersion($this->packageName);
         $currentVersion = $this->validator->getPluginVersion();
 
-        // If the plugin version has changed, refresh the license data for the package
         if (
+            !isset($attempts[$this->packageName]) &&
             $this->validator->isValid($licenseKey) &&
             $currentVersion !== $storedVersion
         ) {
-            $response = $this->request('licenses/' . $licenseKey . '/package');
+            self::$refreshAttempts[$kirby] = [...$attempts, $this->packageName => true];
+
+            try {
+                $response = $this->post('plugin/refresh', [
+                    'licenseKey' => $licenseKey
+                ]);
+            } catch (Throwable $e) {
+                // The licensing API answers 401 for a license key it does not
+                // know. Any other failure keeps the stored license, so the next
+                // request refreshes again.
+                if ($e instanceof ActivationException && $e->outcome === ActivationOutcome::InvalidCredentials) {
+                    $this->repository->remove($this->packageName);
+                }
+
+                return;
+            }
+
             $this->repository->save($this->packageName, $response, $currentVersion);
         }
     }
 
     /**
-     * Checks if the license is already activated and compatible.
+     * Checks whether a valid license is stored and covers the installed version.
      */
     public function isActivated(): bool
     {
         $licenseKey = $this->repository->getLicenseKey($this->packageName);
-        $compatibility = $this->repository->getLicenseCompatibility($this->packageName);
+        $compatibilityConstraint = $this->repository->getCompatibilityConstraint($this->packageName);
 
         return $this->validator->isValid($licenseKey) &&
-            $this->validator->isCompatible($compatibility);
+            $this->validator->isCompatible($compatibilityConstraint);
     }
 
-    /**
-     * Makes an API request.
-     */
-    private function request(string $path, array $options = []): array
+    private function post(string $path, array $data): array
     {
-        $headers = $options['headers'] ?? [];
+        $headers = [];
 
         if (($pluginVersion = LicenseUtils::getPluginVersion($this->packageName)) !== null) {
             $headers['X-Plugin-Version'] = $pluginVersion;
@@ -139,8 +149,10 @@ final class LicenseActivator
             $headers['X-Kirby-Version'] = $kirbyVersion;
         }
 
-        $options['headers'] = $headers;
-
-        return $this->httpClient->request(self::API_URL . '/' . $path, $options);
+        return $this->httpClient->request(self::API_URL . '/' . $path, [
+            'method' => 'POST',
+            'data' => $data,
+            'headers' => $headers
+        ]);
     }
 }

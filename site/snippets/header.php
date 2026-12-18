@@ -9,7 +9,7 @@
 	<meta name="format-detection" content="telephone=no">
 
 	<?= snippet('plugins/styles'); ?>
-	<?= css('assets/css/style.css?v=' . $site->timestamp()->text()); ?>
+	<?= css('assets/css/style.css?v=' . $site->timestamp()->value()); ?>
 
 	<!-- FAVICON'S ============================================================= -->
 	<link rel="icon" type="image/png" href="<?php echo url('assets/images/favicons/favicon.png') ?>" />

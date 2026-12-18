@@ -16,5 +16,10 @@ return [
         'error-message' => 'Gelieve een boodschap in te vullen',
         'error-policy' => 'Gelieve akkoord te gaan met de privacy policy',
         'form-success' => 'Hartelijk dank, het formulier is succesvol verzonden.',
+        'voornaam' => 'Voornaam',
+        'naam' => 'Naam',
+        'privacy-policy' => 'Privacy policy',
+        'error-voornaam' => 'Gelieve je voornaam in te vullen',
+        'error-naam' => 'Gelieve je naam in te vullen',
     ]
 ];

@@ -2,7 +2,7 @@ Title: PLUG CMS
 
 ----
 
-Nav1: home
+Nav1: home, contact
 
 ----
 

@@ -2,14 +2,19 @@
 
 declare(strict_types = 1);
 
-namespace JohannSchopplich\Licensing;
+namespace KirbyTools\Licensing;
 
+use Closure;
+use Exception;
 use Kirby\Cms\App;
+use Kirby\Data\Data;
 use Kirby\Data\Json;
+use Kirby\Filesystem\F;
 use Throwable;
 
 /**
- * Handles reading and writing license data for Kirby Tools plugins.
+ * Stores the licenses of all Kirby Tools plugins in a single JSON file next to
+ * Kirby's own license file, keyed by package name.
  *
  * @link      https://kirby.tools
  * @copyright Johann Schopplich
@@ -21,80 +26,125 @@ final class LicenseRepository
 
     private readonly string $licenseFile;
     private array|null $cache = null;
+    private string|null $readError = null;
 
     public function __construct()
     {
         $this->licenseFile = dirname(App::instance()->root('license')) . '/' . self::LICENSE_FILE;
     }
 
-    /**
-     * Reads all licenses from the license file.
-     */
     public function readAll(): array
     {
         if ($this->cache !== null) {
             return $this->cache;
         }
 
+        if (is_file($this->licenseFile) === false) {
+            return $this->cache = [];
+        }
+
         try {
-            $this->cache = Json::read($this->licenseFile);
-        } catch (Throwable) {
+            $this->cache = $this->readFile();
+        } catch (Throwable $e) {
+            $this->readError = $e->getMessage();
             $this->cache = [];
         }
 
         return $this->cache;
     }
 
-    /**
-     * Gets a specific license by package name.
-     */
+    public function getReadError(): string|null
+    {
+        $this->readAll();
+
+        return $this->readError;
+    }
+
     public function get(string $packageName): array|null
     {
         $licenses = $this->readAll();
         return $licenses[$packageName] ?? null;
     }
 
-    /**
-     * Gets the license key for a package.
-     */
     public function getLicenseKey(string $packageName): string|null
     {
         return $this->get($packageName)['licenseKey'] ?? null;
     }
 
-    /**
-     * Gets the license compatibility constraint for a package.
-     */
-    public function getLicenseCompatibility(string $packageName): string|null
+    public function getCompatibilityConstraint(string $packageName): string|null
     {
         return $this->get($packageName)['licenseCompatibility'] ?? null;
     }
 
-    /**
-     * Gets the stored plugin version for a package.
-     */
     public function getPluginVersion(string $packageName): string|null
     {
         return $this->get($packageName)['pluginVersion'] ?? null;
     }
 
-    /**
-     * Saves license data for a package.
-     */
-    public function save(string $packageName, array $data, string|null $pluginVersion): void
+    public function save(string $packageName, array $license, string|null $pluginVersion): void
     {
-        $licenses = $this->readAll();
+        $this->update(function (array $licenses) use ($packageName, $license, $pluginVersion): array {
+            // `licenseCompatibility` is the compatibility constraint under the name the
+            // licensing API sends and every installed license file stores.
+            $licenses[$packageName] = [
+                'licenseKey' => $license['licenseKey'],
+                'licenseCompatibility' => $license['licenseCompatibility'],
+                'pluginVersion' => $pluginVersion,
+                'createdAt' => $license['order']['createdAt']
+            ];
 
-        $licenses[$packageName] = [
-            'licenseKey' => $data['licenseKey'],
-            'licenseCompatibility' => $data['licenseCompatibility'],
-            'pluginVersion' => $pluginVersion,
-            'createdAt' => $data['order']['createdAt']
-        ];
+            return $licenses;
+        });
 
-        Json::write($this->licenseFile, $licenses);
+        $this->readError = null;
+    }
 
-        // Invalidate cache after write
+    public function remove(string $packageName): void
+    {
+        $this->update(function (array $licenses) use ($packageName): array {
+            unset($licenses[$packageName]);
+
+            return $licenses;
+        });
+    }
+
+    /**
+     * Reads the license file under a shared lock, so that a write in progress,
+     * which truncates the file first, never reads as an empty file.
+     */
+    private function readFile(): array
+    {
+        $handle = @fopen($this->licenseFile, 'r');
+
+        if ($handle === false) {
+            throw new Exception('The file "' . $this->licenseFile . '" cannot be read');
+        }
+
+        try {
+            flock($handle, LOCK_SH);
+            return Json::decode(stream_get_contents($handle));
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Rewrites the license file from its current contents rather than the
+     * cache, so that a license another request stored meanwhile stays. A file
+     * that cannot be parsed starts over.
+     */
+    private function update(Closure $modify): void
+    {
+        $licenses = [];
+        $isWritten = F::update($this->licenseFile, function (string $contents) use ($modify, &$licenses): string {
+            $licenses = $modify(Data::decode($contents, 'json', fail: false));
+            return Json::encode($licenses);
+        });
+
+        if ($isWritten === false) {
+            throw new Exception('The file "' . $this->licenseFile . '" is not writable');
+        }
+
         $this->cache = $licenses;
     }
 }

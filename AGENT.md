@@ -152,8 +152,9 @@ Breakpoints sit **directly under their element's own properties, before child se
 
 ## Kirby & plugin gotchas
 
-- **Typos don't error:** unknown fields return an empty field and unknown field *methods* return
-  the field itself (`$f->issEmpty()` is silently truthy).
+- **Typos:** unknown fields return an empty field. Unknown field *methods* throw in Kirby 6
+  ("Field method … does not exist"); Kirby 5 silently returned the field, so old templates may
+  carry no-op calls like `->txt()` or `->text()` that break after an upgrade.
 - **Slugs are translated:** identify pages with `$page->uid()`/`id()`, never `slug()`.
   `page('id')` lookups are language-independent; keep them null-safe.
 - `t()` falls back to Kirby core's Panel translations (`back`…) — check before adding a key.
@@ -172,20 +173,29 @@ Breakpoints sit **directly under their element's own properties, before child se
 - Blueprint labels stay in the Panel language of that file.
 - Translation audit: `docs/audits.md`.
 
-## Forms (Kirby Uniform)
+## Forms (plug-forms)
 
-- One handler per form (rules, `emailAction`, `logAction`) + one `POST` route; markup `action`
-  is the **fixed route** (`url('contact')`), never `$page->url()` (a block renders on many pages;
-  Kirby answers the page with a 200 and the JS thinks it succeeded).
-- Always `csrf_field()` + honeypot (hidden via CSS). One reusable JS submit helper, initialised
-  only if the form exists. Test error paths with an **empty** field.
-- Don't change validation rules or recipients unasked. Never log raw payloads or tokens.
+Forms use the in-house **plug-forms** plugin (`site/plugins/plug-forms`). Before building or
+changing a form, read its `AGENT.md` (workflow, markup template, verification); its `README.md`
+is the reference. In short:
+
+- Define the form in `site/config/forms.php`; markup uses `$form = plugForm('<name>')`,
+  `<form <?= $form->attr() ?>>` and `<?= $form->hidden() ?>`. No own route, `action`,
+  controller or submit script: every form posts to the built-in `/forms/<name>`.
+- Only configured fields are processed; every rule lives in the config (the browser only helps).
+  Selects and radios get an `in` rule.
+- Sender is always our own address (`plug.forms.from`), the visitor is Reply-To; every email
+  BCCs the Plug form inbox. reCAPTCHA v3 = two keys in `plug.forms.recaptcha`, nothing else.
+- Don't change validation rules, recipients, BCC or keys unasked. Never invent addresses or keys.
+  Never test with real recipients: use `plug-forms/dev/smtp-sink.php`. Never log payloads or tokens.
+- Submissions are logged to `site/logs/forms/<form>.jsonl`; the Panel shows them under **Web Forms**
+  (plug-panelforms 2.x, which reads them through the plug-forms API, never the files).
 
 ## Plugins <!-- PROJECT: mark which are installed -->
 
-Plug in-house (editable, backwards compatible): `plug-columns`, `plug-readmore`,
+Plug in-house (editable, backwards compatible): `plug-forms`, `plug-readmore`,
 `plug-escapekirbytags`, `plug-panelforms`, `plug-emailreveal` (read its README; never output a
-protected address directly). Third-party (never edited): [kirby-seo, kirby-uniform, retour,
+protected address directly). Third-party (never edited): [kirby-seo, retour,
 content-translator, …] — note per plugin whether it's a submodule or copied code.
 
 ## External integrations, consent & secrets

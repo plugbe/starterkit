@@ -22,6 +22,7 @@
                 "composer/composer": "^1.8 || ^2.0"
             },
             "time": "2020-12-28T12:54:39+00:00",
+            "published-time": "2020-12-28T15:05:43+00:00",
             "type": "composer-plugin",
             "extra": {
                 "class": "Kirby\\ComposerInstaller\\Plugin"
@@ -52,24 +53,31 @@
         },
         {
             "name": "johannschopplich/kirby-tools-licensing",
-            "version": "0.9.1",
-            "version_normalized": "0.9.1.0",
+            "version": "1.1.1",
+            "version_normalized": "1.1.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/kirby-tools/licensing-backend.git",
-                "reference": "a0a684e0efaad11958b316a5e197b24b34ba10c8"
+                "reference": "45106f3d50da29733d33cd237c6776c5ff4f426d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/kirby-tools/licensing-backend/zipball/a0a684e0efaad11958b316a5e197b24b34ba10c8",
-                "reference": "a0a684e0efaad11958b316a5e197b24b34ba10c8",
+                "url": "https://api.github.com/repos/kirby-tools/licensing-backend/zipball/45106f3d50da29733d33cd237c6776c5ff4f426d",
+                "reference": "45106f3d50da29733d33cd237c6776c5ff4f426d",
                 "shasum": ""
             },
+            "require": {
+                "php": ">=8.3"
+            },
+            "conflict": {
+                "getkirby/cms": "<6"
+            },
             "require-dev": {
-                "getkirby/cms": "^5",
+                "getkirby/cms": "^6.0",
                 "phpunit/phpunit": "^12"
             },
-            "time": "2026-04-09T12:14:41+00:00",
+            "time": "2026-11-27T15:38:44+00:00",
+            "published-time": "2026-11-27T15:39:50+00:00",
             "type": "library",
             "extra": {
                 "kirby-cms-path": false
@@ -77,7 +85,7 @@
             "installation-source": "dist",
             "autoload": {
                 "psr-4": {
-                    "JohannSchopplich\\Licensing\\": "src/"
+                    "KirbyTools\\Licensing\\": "src/"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
@@ -88,65 +96,16 @@
                 {
                     "name": "Johann Schopplich",
                     "email": "hello@johannschopplich.com",
-                    "homepage": "https://johannschopplich.com"
+                    "homepage": "https://johann.schopplich.com"
                 }
             ],
             "description": "License system backend for Kirby Tools plugins",
             "homepage": "https://github.com/kirby-tools/licensing-backend#readme",
             "support": {
                 "issues": "https://github.com/kirby-tools/licensing-backend/issues",
-                "source": "https://github.com/kirby-tools/licensing-backend/tree/v0.9.1"
+                "source": "https://github.com/kirby-tools/licensing-backend/tree/v1.1.1"
             },
             "install-path": "../johannschopplich/kirby-tools-licensing"
-        },
-        {
-            "name": "johannschopplich/kirby-tools-utils",
-            "version": "0.1.2",
-            "version_normalized": "0.1.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/kirby-tools/utils.git",
-                "reference": "f36810328810a33d572422fc08d395d69b1b4113"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/kirby-tools/utils/zipball/f36810328810a33d572422fc08d395d69b1b4113",
-                "reference": "f36810328810a33d572422fc08d395d69b1b4113",
-                "shasum": ""
-            },
-            "require-dev": {
-                "getkirby/cms": "^5",
-                "phpunit/phpunit": "^12"
-            },
-            "time": "2026-05-01T07:41:41+00:00",
-            "type": "library",
-            "extra": {
-                "kirby-cms-path": false
-            },
-            "installation-source": "dist",
-            "autoload": {
-                "psr-4": {
-                    "JohannSchopplich\\KirbyTools\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "AGPL-3.0-or-later"
-            ],
-            "authors": [
-                {
-                    "name": "Johann Schopplich",
-                    "email": "hello@johannschopplich.com",
-                    "homepage": "https://johannschopplich.com"
-                }
-            ],
-            "description": "Shared utility classes for Kirby Tools plugins",
-            "homepage": "https://github.com/kirby-tools/kirby-tools-utils#readme",
-            "support": {
-                "issues": "https://github.com/kirby-tools/utils/issues",
-                "source": "https://github.com/kirby-tools/utils/tree/v0.1.2"
-            },
-            "install-path": "../johannschopplich/kirby-tools-utils"
         }
     ],
     "dev": false,

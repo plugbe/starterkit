@@ -5,33 +5,27 @@ declare(strict_types = 1);
 namespace JohannSchopplich\ContentTranslator;
 
 use Closure;
-use Exception;
-use Kirby\Cms\App;
 use Kirby\Exception\LogicException;
 use Kirby\Text\KirbyTag;
 
 final class KirbyText
 {
-    /** @see https://github.com/getkirby/kirby/blob/main/src/Text/KirbyTags.php */
-    private const KIRBY_TAGS_REGEX = '!
-        (?=[^\]])               # positive lookahead that matches a group after the main expression without including ] in the result
-        (?=\([a-z0-9_-]+:)      # positive lookahead that requires starts with ( and lowercase ASCII letters, digits, underscores or hyphens followed with : immediately to the right of the current location
-        (\(                     # capturing group 1
-            (?:[^()]+|(?1))*+   # repetitions of any chars other than ( and ) or the whole group 1 pattern (recursed)
-        \))                     # end of capturing group 1
-    !isx';
-
-    private const PLACEHOLDER_PATTERN = '!<c(\d+)/>!';
+    /**
+     * Must match `PLACEHOLDER_PATTERN` in `src/panel/translation/kirby-text.ts`
+     * for ASCII whitespace. Matching the wider `\s` JavaScript accepts needs the
+     * `u` modifier, under which PCRE returns `false` on invalid UTF-8.
+     */
+    public const PLACEHOLDER_PATTERN = '!<c(\d+)\s*/>!';
 
     /**
      * Splits KirbyText prose from KirbyTags structurally.
      *
-     * The first fragment is always the prose; the remaining fragments are
+     * The first unit text is always the prose; the remaining ones are
      * translatable attribute values in source order. Translations must be
      * passed back to `restore` in the same order.
      *
      * @param array<string, list<string>> $kirbyTags
-     * @return array{fragments: list<string>, restore: Closure(list<string>): string}
+     * @return array{unitTexts: list<string>, restore: Closure(list<string>): string}
      */
     public static function split(string $text, array $kirbyTags = []): array
     {
@@ -67,19 +61,18 @@ final class KirbyText
         }
         $proseParts[] = substr($text, $cursor);
 
-        $fragments = [implode('', $proseParts), ...$attrValues];
-        $expectedLength = count($fragments);
+        $unitTexts = [implode('', $proseParts), ...$attrValues];
+        $expectedLength = count($unitTexts);
 
-        $restore = static function (array $translatedFragments) use ($tagSlots, $expectedLength): string {
-            if (count($translatedFragments) !== $expectedLength) {
-                // TODO: Drop K4 compat in v4 – use named arg (message:) once Kirby 5 is the floor
+        $restore = static function (array $translatedUnitTexts) use ($tagSlots, $expectedLength): string {
+            if (count($translatedUnitTexts) !== $expectedLength) {
                 throw new LogicException(
-                    'Expected ' . $expectedLength . ' translated fragments, got ' . count($translatedFragments)
+                    message: 'Expected ' . $expectedLength . ' translations, got ' . count($translatedUnitTexts)
                 );
             }
 
-            $translatedProse = $translatedFragments[0];
-            $translatedAttrs = array_slice($translatedFragments, 1);
+            $translatedProse = $translatedUnitTexts[0];
+            $translatedAttrs = array_slice($translatedUnitTexts, 1);
 
             return preg_replace_callback(
                 self::PLACEHOLDER_PATTERN,
@@ -95,45 +88,42 @@ final class KirbyText
             );
         };
 
-        return ['fragments' => $fragments, 'restore' => $restore];
+        return ['unitTexts' => $unitTexts, 'restore' => $restore];
     }
 
     /**
-     * @deprecated v4 Will be removed. Translate via the Strategy pipeline:
-     * `Translator::translateText()` already routes through it.
+     * Lists the registered KirbyTag types and aliases, lowercased. Kirby
+     * resolves an alias only under a lowercase key: one registered as `Cite`
+     * stays text there, but is split here.
+     *
+     * @return list<string>
      */
-    public static function translateText(string $text, string $targetLanguage, string|null $sourceLanguage = null, array $kirbyTags = []): string
+    public static function tagTypes(): array
     {
-        if (trim($text) === '') {
-            return '';
-        }
-
-        if ($kirbyTags !== []) {
-            $text = preg_replace_callback(
-                self::KIRBY_TAGS_REGEX,
-                fn (array $matches) => self::translateKirbyTag($matches[0], $targetLanguage, $sourceLanguage, $kirbyTags),
-                $text
-            );
-        }
-
-        return self::translateWithProtectedTags($text, $targetLanguage, $sourceLanguage);
+        return array_map(
+            strtolower(...),
+            [...array_keys(KirbyTag::$types), ...array_keys(KirbyTag::$aliases)]
+        );
     }
 
     /**
-     * Locates paren-balanced KirbyTag spans in `$text` and returns their byte offsets.
+     * Locates paren-balanced KirbyTag spans in `$text`. A parenthetical whose
+     * type names no registered KirbyTag, such as `(Note: …)`, stays text as in
+     * Kirby, though a KirbyTag inside it is still split.
      *
      * @return list<array{int, int}> List of [start, endExclusive] pairs
      */
     private static function findKirbyTags(string $text): array
     {
-        preg_match_all('!\([\w-]+:!', $text, $matches, PREG_OFFSET_CAPTURE);
+        preg_match_all('!\(([\w-]+):!', $text, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
 
+        $tagTypes = self::tagTypes();
         $spans = [];
         $lastEnd = 0;
         $length = strlen($text);
 
-        foreach (array_column($matches[0], 1) as $start) {
-            if ($start < $lastEnd) {
+        foreach ($matches as [[, $start], [$type]]) {
+            if ($start < $lastEnd || !in_array(strtolower($type), $tagTypes, true)) {
                 continue;
             }
 
@@ -199,9 +189,6 @@ final class KirbyText
         return ['type' => $type, 'value' => $value, 'attrs' => $attrs];
     }
 
-    /**
-     * Reassembles a parsed tag, splicing translated attribute values into the indicated slots.
-     */
     private static function rebuildKirbyTag(array $tag, array $attrIndices, array $translatedAttrs): string
     {
         $parts = [];
@@ -219,95 +206,5 @@ final class KirbyText
         }
 
         return '(' . implode(' ', $parts) . ')';
-    }
-
-    private static function translateKirbyTag(string $tagString, string $targetLanguage, string|null $sourceLanguage, array $kirbyTags): string
-    {
-        $kirby = App::instance();
-
-        try {
-            $tag = KirbyTag::parse($tagString, [
-                'kirby' => $kirby
-            ]);
-
-            $tagType = $tag->type();
-            $translatableAttributes = $kirbyTags[$tagType] ?? null;
-
-            if ($translatableAttributes === null) {
-                return '<span translate="no">' . $tagString . '</span>';
-            }
-
-            $newAttributes = [];
-            $hasTranslations = false;
-
-            // Translate the main value if `value` is in the attributes list
-            $newValue = $tag->value;
-            if (in_array('value', $translatableAttributes, true) && !empty($tag->value)) {
-                $newValue = Translator::translateText($tag->value, $targetLanguage, $sourceLanguage);
-                $hasTranslations = true;
-            }
-
-            // Process each attribute
-            foreach ($tag->attrs as $attrName => $attrValue) {
-                if (in_array($attrName, $translatableAttributes, true) && !empty($attrValue)) {
-                    $newAttributes[$attrName] = Translator::translateText($attrValue, $targetLanguage, $sourceLanguage);
-                    $hasTranslations = true;
-                } else {
-                    $newAttributes[$attrName] = $attrValue;
-                }
-            }
-
-            // If no translations were made, return the original
-            if (!$hasTranslations) {
-                return $tagString;
-            }
-
-            return self::buildKirbyTag($tagType, $newValue, $newAttributes);
-
-        } catch (Exception $e) {
-            if ($kirby->option('debug', false)) {
-                throw $e;
-            }
-
-            return '<span translate="no">' . $tagString . '</span>';
-        }
-    }
-
-    private static function buildKirbyTag(string $type, string|null $value, array $attributes): string
-    {
-        $parts = [];
-
-        // Start with the tag type and main value
-        if (!empty($value)) {
-            $parts[] = $type . ': ' . $value;
-        } else {
-            $parts[] = $type;
-        }
-
-        // Add attributes
-        foreach ($attributes as $name => $attrValue) {
-            if (!empty($attrValue)) {
-                $parts[] = $name . ': ' . $attrValue;
-            }
-        }
-
-        return '(' . implode(' ', $parts) . ')';
-    }
-
-    private static function translateWithProtectedTags(string $text, string $targetLanguage, string|null $sourceLanguage = null): string
-    {
-        $protectedText = preg_replace_callback(
-            self::KIRBY_TAGS_REGEX,
-            fn (array $matches) => '<span translate="no">' . $matches[0] . '</span>',
-            $text
-        );
-
-        $translatedText = Translator::translateText($protectedText, $targetLanguage, $sourceLanguage);
-
-        return preg_replace(
-            '!<span translate="no">(.*?)</span>!s',
-            '$1',
-            $translatedText
-        );
     }
 }

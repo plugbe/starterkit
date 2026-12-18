@@ -6,19 +6,21 @@ namespace JohannSchopplich\ContentTranslator\Translation;
 
 use JohannSchopplich\ContentTranslator\Translation\Exception\TranslationException;
 
-/**
- * Contract for translation backends.
- */
 interface Strategy
 {
     /**
-     * Translate units and return results in the same order as the input.
+     * Translates units and returns results in the same order as the input.
+     *
+     * A `null` result marks a unit the strategy could not translate. The caller
+     * keeps its source text and records a `MissingTranslation` rejection, but
+     * leaves the `content-translator.translate:warning` hook to the strategy,
+     * which fires it with a `TranslationRejectionReason` (`ProviderError` for a
+     * caught exception).
      *
      * @param list<TranslationUnit> $units
-     * @return list<string>
+     * @return list<string|null>
      *
-     * @throws TranslationException When zero units could be translated.
-     *                              Per-unit failures keep the source text and only log a warning.
+     * @throws TranslationException When zero units could be translated
      */
     public function execute(array $units, ExecutionOptions $options): array;
 }

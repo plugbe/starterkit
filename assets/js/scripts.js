@@ -1,5 +1,4 @@
 import { fadeOut, fadeIn } from './components/transitions';
-import { form } from './components/forms';
 import { popup } from './components/popup';
 import { menuToggle, scrollCheck } from './components/navigation';
 
@@ -33,9 +32,7 @@ const init = () => {
 	}
 
 
-	//Een formulier koppelen met de ID
-	//form("#contact");
-	//form("#newsletter");
+	//Formulieren: plug-forms start zichzelf op elke form[data-plug-form]
 
 	//Animaties hier init en className gebruiken in templates
 	//fadeOut(".fadeout");

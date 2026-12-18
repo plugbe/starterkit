@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace JohannSchopplich\ContentTranslator;
 
 use Closure;
+use JohannSchopplich\ContentTranslator\Translation\TranslationLanguage;
 use Kirby\Cms\App;
 use Kirby\Exception\AuthException;
 use Kirby\Exception\LogicException;
@@ -13,8 +14,6 @@ use Kirby\Toolkit\A;
 
 final class DeepL
 {
-    public const SUPPORTED_SOURCE_LANGUAGES = ['AR', 'BG', 'CS', 'DA', 'DE', 'EL', 'EN', 'ES', 'ET', 'FI', 'FR', 'HE', 'HU', 'ID', 'IT', 'JA', 'KO', 'LT', 'LV', 'NB', 'NL', 'PL', 'PT', 'RO', 'RU', 'SK', 'SL', 'SV', 'TH', 'TR', 'UK', 'VI', 'ZH'];
-    public const SUPPORTED_TARGET_LANGUAGES = ['AR', 'BG', 'CS', 'DA', 'DE', 'EL', 'EN', 'EN-GB', 'EN-US', 'ES', 'ES-419', 'ET', 'FI', 'FR', 'HE', 'HU', 'ID', 'IT', 'JA', 'KO', 'LT', 'LV', 'NB', 'NL', 'PL', 'PT', 'PT-BR', 'PT-PT', 'RO', 'RU', 'SK', 'SL', 'SV', 'TH', 'TR', 'UK', 'VI', 'ZH', 'ZH-HANS', 'ZH-HANT'];
     public const API_URL_FREE = 'https://api-free.deepl.com';
     public const API_URL_PRO = 'https://api.deepl.com';
 
@@ -22,8 +21,35 @@ final class DeepL
     private const INITIAL_RETRY_DELAY_MS = 500;
     private const MAX_RETRY_DELAY_MS = 8000;
 
+    /**
+     * Markup that must survive translation: an HTML tag or comment.
+     * `partitionByMarkup` strips `<cN/>` KirbyTag placeholders before matching,
+     * because tag handling entity-escapes the text around them and shifts their
+     * whitespace, while the plain path hands them back verbatim.
+     */
+    private const MARKUP_PATTERN = '!</?[a-z][^>]*>|<\!--!i';
+
+    /**
+     * Options DeepL only reads alongside `tag_handling`. It rejects
+     * `splitting_tags`, `non_splitting_tags` and `ignore_tags` outright without
+     * it, so `buildRequestOptions` removes the whole set from a plain-text
+     * request rather than just `tag_handling` itself.
+     */
+    private const TAG_HANDLING_OPTIONS = [
+        'tag_handling',
+        'tag_handling_version',
+        'outline_detection',
+        'splitting_tags',
+        'non_splitting_tags',
+        'ignore_tags'
+    ];
+
     /** @see https://developers.deepl.com/docs/api-reference/translate */
     private readonly array $requestOptions;
+    /** A configured `tag_handling` applies to every text and turns the per-text markup detection off. */
+    private readonly bool $hasConfiguredTagHandling;
+    /** @var array<string, string> Target codes by Kirby language code */
+    private readonly array $targetLanguageOverrides;
     private readonly string|null $apiKey;
     private static DeepL|null $instance = null;
 
@@ -31,25 +57,35 @@ final class DeepL
         private readonly Closure|null $remote = null,
         private readonly Closure|null $delay = null,
     ) {
-        $kirby = App::instance();
-        $apiKey = $kirby->option('johannschopplich.content-translator.DeepL.apiKey');
-
-        if (!is_string($apiKey) || $apiKey === '') {
+        if (!self::hasApiKey()) {
             throw new AuthException('Missing DeepL API key');
         }
 
-        $this->apiKey = $apiKey;
+        $kirby = App::instance();
+        $requestOptions = $kirby->option('johannschopplich.content-translator.DeepL.requestOptions', []);
+
+        $this->apiKey = $kirby->option('johannschopplich.content-translator.DeepL.apiKey');
+        $this->hasConfiguredTagHandling = array_key_exists('tag_handling', $requestOptions);
         $this->requestOptions = A::merge(
             [
-                // Enable HTML tag handling by default for the Writer field
+                // Default for markup-bearing text, such as the Writer field;
+                // `buildRequestOptions` removes it for text without markup.
                 'tag_handling' => 'html',
-                // HTML tag handling sets `split_sentences=nonewlines`, which breaks
-                // markdown content. Therefore, we need to set it back to `1` to
-                // split sentences on punctuation and on newlines.
+                // HTML tag handling implies `split_sentences=nonewlines`, which
+                // breaks markdown; `1` restores splitting on punctuation and
+                // newlines, and is the DeepL default without tag handling.
                 'split_sentences' => '1'
             ],
-            $kirby->option('johannschopplich.content-translator.DeepL.requestOptions', [])
+            $requestOptions
         );
+        $this->targetLanguageOverrides = $kirby->option('johannschopplich.content-translator.DeepL.targetLanguageOverrides', []);
+    }
+
+    public static function hasApiKey(): bool
+    {
+        $apiKey = App::instance()->option('johannschopplich.content-translator.DeepL.apiKey');
+
+        return is_string($apiKey) && $apiKey !== '';
     }
 
     public static function instance(): self
@@ -62,73 +98,162 @@ final class DeepL
         self::$instance = null;
     }
 
-    public function translate(string $text, string $targetLanguage, string|null $sourceLanguage = null): string
+    public function translate(string $text, string|TranslationLanguage $targetLanguage, string|TranslationLanguage|null $sourceLanguage = null): string
     {
         $result = $this->translateMany([$text], $targetLanguage, $sourceLanguage);
         return $result[0];
     }
 
     /**
-     * @param array<int,string> $texts
-     * @return array<int,string>
+     * @param array<int, string> $texts
+     * @return array<int, string> One entry per input text, in input order
      */
-    public function translateMany(array $texts, string $targetLanguage, string|null $sourceLanguage = null): array
+    public function translateMany(array $texts, string|TranslationLanguage $targetLanguage, string|TranslationLanguage|null $sourceLanguage = null): array
     {
         if ($texts === []) {
             return [];
         }
 
-        [$sourceLanguage, $targetLanguage] = $this->validateLanguages($sourceLanguage, $targetLanguage);
+        [$sourceLanguage, $targetLanguage] = $this->resolveLanguages($sourceLanguage, $targetLanguage);
 
-        $results = [];
+        $texts = array_values($texts);
 
-        // Process in chunks of maximum 50 texts per request as per DeepL API limits
-        $chunks = array_chunk($texts, 50);
+        if ($this->hasConfiguredTagHandling) {
+            return $this->translateGroup($texts, $targetLanguage, $sourceLanguage, true);
+        }
 
-        foreach ($chunks as $chunk) {
-            $requestOptions = $this->buildRequestOptions($chunk);
+        // Splitting before chunking costs one extra request in total, whereas
+        // splitting inside each chunk would cost one extra per chunk.
+        [$markupTexts, $plainTexts] = self::partitionByMarkup($texts);
 
-            $response = $this->request($chunk, $targetLanguage, $sourceLanguage, $requestOptions);
-            $data = $response->json();
+        // Base for the merge, because each group only fills the indexes it owns.
+        return array_replace(
+            $texts,
+            $this->translateGroup($markupTexts, $targetLanguage, $sourceLanguage, true),
+            $this->translateGroup($plainTexts, $targetLanguage, $sourceLanguage, false)
+        );
+    }
 
-            foreach ($data['translations'] as $translation) {
-                $results[] = $translation['text'];
+    /**
+     * Each text keeps its original index, so the caller can splice translations
+     * back into the input order.
+     *
+     * @param array<int, string> $texts
+     * @return array{0: array<int, string>, 1: array<int, string>} [markup, plain]
+     */
+    private static function partitionByMarkup(array $texts): array
+    {
+        $markupTexts = [];
+        $plainTexts = [];
+
+        foreach ($texts as $index => $text) {
+            $withoutPlaceholders = preg_replace(KirbyText::PLACEHOLDER_PATTERN, '', $text);
+
+            if (preg_match(self::MARKUP_PATTERN, $withoutPlaceholders) === 1) {
+                $markupTexts[$index] = $text;
+            } else {
+                $plainTexts[$index] = $text;
             }
         }
 
-        return $results;
+        return [$markupTexts, $plainTexts];
+    }
+
+    /**
+     * @param array<int, string> $texts
+     * @return array<int, string> Translations under the indexes of their sources
+     */
+    private function translateGroup(
+        array $texts,
+        string $targetLanguage,
+        string|null $sourceLanguage,
+        bool $shouldHandleTags
+    ): array {
+        $translations = [];
+
+        // 50 texts per request is the DeepL API limit.
+        foreach (array_chunk($texts, 50, preserve_keys: true) as $chunk) {
+            $response = $this->request(
+                array_values($chunk),
+                $targetLanguage,
+                $sourceLanguage,
+                $this->buildRequestOptions($chunk, $shouldHandleTags)
+            );
+            $responseTranslations = $response->json()['translations'] ?? [];
+
+            // DeepL answers a batch one to one, so a mismatch means a truncated
+            // or rewritten response, where matching translations back to their
+            // texts by position would misalign them.
+            if (count($responseTranslations) !== count($chunk)) {
+                throw new LogicException(
+                    'DeepL returned ' . count($responseTranslations) .
+                    ' translations for ' . count($chunk) . ' texts.'
+                );
+            }
+
+            $indexes = array_keys($chunk);
+
+            foreach ($responseTranslations as $position => $translation) {
+                $translations[$indexes[$position]] = $translation['text'];
+            }
+        }
+
+        return $translations;
     }
 
     /**
      * @return array{0: string|null, 1: string} [sourceLanguage, targetLanguage]
      */
-    private function validateLanguages(string|null $sourceLanguage, string $targetLanguage): array
+    private function resolveLanguages(string|TranslationLanguage|null $sourceLanguage, string|TranslationLanguage $targetLanguage): array
     {
-        // Normalize and validate source language
-        if (!empty($sourceLanguage)) {
-            $sourceLanguage = strtoupper($sourceLanguage);
-            if (!in_array($sourceLanguage, self::SUPPORTED_SOURCE_LANGUAGES, true)) {
-                $sourceLanguage = null;
-            }
-        }
+        $target = $this->asTranslationLanguage($targetLanguage);
+        $source = $sourceLanguage === null || $sourceLanguage === ''
+            ? null
+            : $this->asTranslationLanguage($sourceLanguage);
 
-        // Resolve and validate target language
-        $targetLanguage = $this->resolveLanguageCode($targetLanguage);
-        if (!in_array($targetLanguage, self::SUPPORTED_TARGET_LANGUAGES, true)) {
-            throw new LogicException('The target language "' . $targetLanguage . '" is not supported by the DeepL API.');
-        }
+        return [
+            $source === null ? null : DeepLLanguages::resolveSource(
+                $source->code,
+                $source->locale,
+                $this->targetLanguageOverrides
+            ),
+            DeepLLanguages::resolveTarget(
+                $target->code,
+                $target->locale,
+                $this->targetLanguageOverrides
+            ),
+        ];
+    }
 
-        return [$sourceLanguage, $targetLanguage];
+    /**
+     * Only a Kirby language carries the locale that tells `DE-CH` from `DE-DE`,
+     * so a bare code has to be looked up. An unregistered one still resolves,
+     * from the code alone.
+     */
+    private function asTranslationLanguage(string|TranslationLanguage $language): TranslationLanguage
+    {
+        return $language instanceof TranslationLanguage
+            ? $language
+            : TranslationLanguage::fromAnyCode($language);
     }
 
     /**
      * @param array<string> $texts
      */
-    private function buildRequestOptions(array $texts): array
+    private function buildRequestOptions(array $texts, bool $shouldHandleTags): array
     {
         $options = $this->requestOptions;
 
-        // Enable HTML tag handling if any text contains <span translate="no">
+        // Tag handling makes DeepL escape `<`, `>` and `'` in its output, which
+        // corrupts text that has no markup to protect. No tag handling at all is
+        // the DeepL default, which is exactly what plain text needs.
+        // @see https://developers.deepl.com/docs/xml-and-html-handling/html
+        if (!$shouldHandleTags) {
+            $options = array_diff_key($options, array_flip(self::TAG_HANDLING_OPTIONS));
+        }
+
+        // `translate="no"` is only honored under HTML tag handling, so a text
+        // carrying one forces `html`, whatever the user configured.
         foreach ($texts as $text) {
             if (str_contains($text, '<span translate="no">')) {
                 $options['tag_handling'] = 'html';
@@ -157,34 +282,52 @@ final class DeepL
                         'Authorization' => 'DeepL-Auth-Key ' . $this->apiKey,
                         'Content-Type' => 'application/json'
                     ],
-                    'data' => json_encode(A::merge(
-                        [
-                            'text' => $texts,
-                            'source_lang' => $sourceLanguage,
-                            'target_lang' => $targetLanguage,
-                        ],
-                        $requestOptions
-                    ))
+                    'data' => json_encode(
+                        self::buildPayload($texts, $targetLanguage, $sourceLanguage, $requestOptions)
+                    )
                 ]
             ),
             count($texts)
         );
 
+        // `withRetry()` throws for every status it retries.
         match ($response->code()) {
             400 => throw new LogicException('Bad request to DeepL API. Please check your parameters: ' . $response->content()),
             403 => throw new AuthException('Authorization failed. Have you set the correct DeepL API key? See https://kirby.tools/docs/content-translator/getting-started/installation for more information.'),
             404 => throw new LogicException('DeepL API endpoint not found. Please check the API URL.'),
             413 => throw new LogicException('DeepL API request size limit exceeded.'),
-            429, 529 => throw new LogicException('Too many requests to the DeepL API. Please wait and resend your request.'),
             456 => throw new LogicException('DeepL API quota exceeded. The character limit has been reached.'),
-            500 => throw new LogicException('DeepL API internal server error. Please try again later.'),
-            503 => throw new LogicException('DeepL API service temporarily unavailable. Please try again later.'),
-            504 => throw new LogicException('DeepL API gateway timeout. Please try again later.'),
             200 => null,
             default => throw new LogicException('DeepL API request failed: ' . $response->content()),
         };
 
         return $response;
+    }
+
+    /**
+     * @param array<string> $texts
+     * @param array<string, mixed> $requestOptions
+     * @return array<string, mixed>
+     */
+    private static function buildPayload(array $texts, string $targetLanguage, string|null $sourceLanguage, array $requestOptions): array
+    {
+        $payload = $requestOptions;
+
+        // Assigned rather than merged, because a merge lets a user-supplied
+        // `text` survive next to the texts being translated and turn the JSON
+        // array into an object DeepL rejects.
+        $payload['text'] = $texts;
+        $payload['target_lang'] = $targetLanguage;
+
+        // A configured `source_lang` must not stand in for one that failed to
+        // resolve, or the text goes out labeled as an unrelated language.
+        if ($sourceLanguage === null) {
+            unset($payload['source_lang']);
+        } else {
+            $payload['source_lang'] = $sourceLanguage;
+        }
+
+        return $payload;
     }
 
     private function withRetry(Closure $callback, int $batchSize = 1): mixed
@@ -201,18 +344,17 @@ final class DeepL
             if ($attempt >= self::MAX_RETRIES) {
                 $textPlural = $batchSize === 1 ? 'text' : 'texts';
                 throw new LogicException(
-                    "DeepL API error {$statusCode}. Maximum retry attempts reached after " . self::MAX_RETRIES .
-                    " attempts (batch size: {$batchSize} {$textPlural})."
+                    "DeepL API error {$statusCode}, still failing after " . self::MAX_RETRIES .
+                    " retries (batch size: {$batchSize} {$textPlural})."
                 );
             }
 
-            // Exponential backoff with jitter
             $exponentDelay = (int)(self::INITIAL_RETRY_DELAY_MS * (2 ** $attempt));
             if ($exponentDelay > self::MAX_RETRY_DELAY_MS) {
                 $exponentDelay = self::MAX_RETRY_DELAY_MS;
             }
 
-            // Use minimum backoff floor to avoid immediate retries
+            // Floor the jitter so a retry never fires immediately.
             $minBackoff = (int)(self::INITIAL_RETRY_DELAY_MS / 2);
 
             $delay = $this->delay ?? static function (int $minMs, int $maxMs): void {
@@ -228,36 +370,5 @@ final class DeepL
     {
         $hasFreeAccount = str_ends_with($this->apiKey, ':fx');
         return $hasFreeAccount ? self::API_URL_FREE : self::API_URL_PRO;
-    }
-
-    private function resolveLanguageCode(string $code): string
-    {
-        $kirby = App::instance();
-        $language = $kirby->languages()->findBy('code', $code);
-        $fullLocale = $language?->locale(LC_ALL);
-
-        if ($fullLocale) {
-            $fullLocale = preg_replace('/\.utf-?8$/i', '', $fullLocale);
-
-            // Get the base language and region if available
-            if (str_contains($fullLocale, '_')) {
-                [$baseCode, $regionCode] = array_map('strtoupper', explode('_', $fullLocale));
-
-                // Create region-specific code in DeepL format (e.g., EN-GB)
-                $regionSpecificCode = $baseCode . '-' . $regionCode;
-
-                // Only use region-specific code if it's a supported target language
-                if (in_array($regionSpecificCode, self::SUPPORTED_TARGET_LANGUAGES, true)) {
-                    return $regionSpecificCode;
-                }
-
-                // If region-specific code is not supported, fall back to base language
-                if (in_array($baseCode, self::SUPPORTED_TARGET_LANGUAGES, true)) {
-                    return $baseCode;
-                }
-            }
-        }
-
-        return strtoupper($code);
     }
 }

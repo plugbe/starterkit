@@ -2,11 +2,6 @@
 
 return [
     [
-        'pattern'   => 'contact',
-        'method'    => 'POST',
-        'action'    => $contactForm
-    ],
-    [
         'pattern' => 'status',
         'method'  => 'GET',
         'action'  => function () {

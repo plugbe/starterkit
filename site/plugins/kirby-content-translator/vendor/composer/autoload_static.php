@@ -4,17 +4,16 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit22d1c81c7adbaf64285c74730655671e
+class ComposerStaticInit79d7cc758d3370526a050c158589a31b
 {
     public static $prefixLengthsPsr4 = array (
         'K' =>
         array (
             'Kirby\\' => 6,
+            'KirbyTools\\Licensing\\' => 21,
         ),
         'J' =>
         array (
-            'JohannSchopplich\\Licensing\\' => 27,
-            'JohannSchopplich\\KirbyTools\\' => 28,
             'JohannSchopplich\\' => 17,
         ),
     );
@@ -24,13 +23,9 @@ class ComposerStaticInit22d1c81c7adbaf64285c74730655671e
         array (
             0 => __DIR__ . '/..' . '/getkirby/composer-installer/src',
         ),
-        'JohannSchopplich\\Licensing\\' =>
+        'KirbyTools\\Licensing\\' =>
         array (
             0 => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src',
-        ),
-        'JohannSchopplich\\KirbyTools\\' =>
-        array (
-            0 => __DIR__ . '/..' . '/johannschopplich/kirby-tools-utils/src',
         ),
         'JohannSchopplich\\' =>
         array (
@@ -40,38 +35,45 @@ class ComposerStaticInit22d1c81c7adbaf64285c74730655671e
 
     public static $classMap = array (
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'JohannSchopplich\\ContentTranslator\\BatchTranslation' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/BatchTranslation.php',
+        'JohannSchopplich\\ContentTranslator\\Cascade' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Cascade.php',
+        'JohannSchopplich\\ContentTranslator\\ContentTranslatorField' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/ContentTranslatorField.php',
         'JohannSchopplich\\ContentTranslator\\DeepL' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/DeepL.php',
+        'JohannSchopplich\\ContentTranslator\\DeepLLanguages' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/DeepLLanguages.php',
         'JohannSchopplich\\ContentTranslator\\KirbyText' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/KirbyText.php',
+        'JohannSchopplich\\ContentTranslator\\Licensing' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Licensing.php',
+        'JohannSchopplich\\ContentTranslator\\PanelContext' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/PanelContext.php',
         'JohannSchopplich\\ContentTranslator\\TranslationCoverage' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/TranslationCoverage.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\CollectedTranslation' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/CollectedTranslation.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Collector' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Collector.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\CollectorResult' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/CollectorResult.php',
+        'JohannSchopplich\\ContentTranslator\\Translation\\ContentTranslationResult' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/ContentTranslationResult.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Exception\\TranslationException' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Exception/TranslationException.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\ExecutionOptions' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/ExecutionOptions.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Strategies\\CallableStrategy' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Strategies/CallableStrategy.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Strategies\\CopilotAIStrategy' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Strategies/CopilotAIStrategy.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Strategies\\DeepLStrategy' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Strategies/DeepLStrategy.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\Strategy' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/Strategy.php',
-        'JohannSchopplich\\ContentTranslator\\Translation\\TextFilter' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TextFilter.php',
+        'JohannSchopplich\\ContentTranslator\\Translation\\TranslatedUnits' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslatedUnits.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\TranslationLanguage' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslationLanguage.php',
-        'JohannSchopplich\\ContentTranslator\\Translation\\TranslationMode' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslationMode.php',
+        'JohannSchopplich\\ContentTranslator\\Translation\\TranslationRejection' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslationRejection.php',
+        'JohannSchopplich\\ContentTranslator\\Translation\\TranslationRejectionReason' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslationRejectionReason.php',
         'JohannSchopplich\\ContentTranslator\\Translation\\TranslationUnit' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/TranslationUnit.php',
+        'JohannSchopplich\\ContentTranslator\\Translation\\UntranslatableText' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translation/UntranslatableText.php',
         'JohannSchopplich\\ContentTranslator\\Translator' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/Translator.php',
         'JohannSchopplich\\ContentTranslator\\TranslatorConfig' => __DIR__ . '/../..' . '/src/classes/ContentTranslator/TranslatorConfig.php',
-        'JohannSchopplich\\KirbyTools\\FieldNormalizer' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-utils/src/FieldNormalizer.php',
-        'JohannSchopplich\\KirbyTools\\FieldResolver' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-utils/src/FieldResolver.php',
-        'JohannSchopplich\\KirbyTools\\ModelResolver' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-utils/src/ModelResolver.php',
-        'JohannSchopplich\\Licensing\\Http\\HttpClientInterface' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Http/HttpClientInterface.php',
-        'JohannSchopplich\\Licensing\\Http\\KirbyHttpClient' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Http/KirbyHttpClient.php',
-        'JohannSchopplich\\Licensing\\LicenseActivator' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseActivator.php',
-        'JohannSchopplich\\Licensing\\LicensePanel' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicensePanel.php',
-        'JohannSchopplich\\Licensing\\LicenseRepository' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseRepository.php',
-        'JohannSchopplich\\Licensing\\LicenseStatus' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseStatus.php',
-        'JohannSchopplich\\Licensing\\LicenseUtils' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseUtils.php',
-        'JohannSchopplich\\Licensing\\LicenseValidator' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseValidator.php',
-        'JohannSchopplich\\Licensing\\Licenses' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Licenses.php',
-        'JohannSchopplich\\Licensing\\PluginLicense' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/PluginLicense.php',
-        'JohannSchopplich\\Licensing\\PluginLicenseExtensions' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/PluginLicenseExtensions.php',
+        'KirbyTools\\Licensing\\ActivationException' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/ActivationException.php',
+        'KirbyTools\\Licensing\\ActivationOutcome' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/ActivationOutcome.php',
+        'KirbyTools\\Licensing\\Http\\HttpClientInterface' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Http/HttpClientInterface.php',
+        'KirbyTools\\Licensing\\Http\\KirbyHttpClient' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Http/KirbyHttpClient.php',
+        'KirbyTools\\Licensing\\LicenseActivator' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseActivator.php',
+        'KirbyTools\\Licensing\\LicensePanel' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicensePanel.php',
+        'KirbyTools\\Licensing\\LicenseRepository' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseRepository.php',
+        'KirbyTools\\Licensing\\LicenseStatus' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseStatus.php',
+        'KirbyTools\\Licensing\\LicenseUtils' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseUtils.php',
+        'KirbyTools\\Licensing\\LicenseValidator' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/LicenseValidator.php',
+        'KirbyTools\\Licensing\\Licenses' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/Licenses.php',
+        'KirbyTools\\Licensing\\PluginLicense' => __DIR__ . '/..' . '/johannschopplich/kirby-tools-licensing/src/PluginLicense.php',
         'Kirby\\ComposerInstaller\\CmsInstaller' => __DIR__ . '/..' . '/getkirby/composer-installer/src/ComposerInstaller/CmsInstaller.php',
         'Kirby\\ComposerInstaller\\Installer' => __DIR__ . '/..' . '/getkirby/composer-installer/src/ComposerInstaller/Installer.php',
         'Kirby\\ComposerInstaller\\Plugin' => __DIR__ . '/..' . '/getkirby/composer-installer/src/ComposerInstaller/Plugin.php',
@@ -81,9 +83,9 @@ class ComposerStaticInit22d1c81c7adbaf64285c74730655671e
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit22d1c81c7adbaf64285c74730655671e::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit22d1c81c7adbaf64285c74730655671e::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit22d1c81c7adbaf64285c74730655671e::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit79d7cc758d3370526a050c158589a31b::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit79d7cc758d3370526a050c158589a31b::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit79d7cc758d3370526a050c158589a31b::$classMap;
 
         }, null, ClassLoader::class);
     }
